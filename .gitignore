@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Never commit these: they hold secrets or private data about a home.
+secrets.yaml
+.env
+.env.*
+*.pem
+*.key
+.storage/
+home-assistant_v2.db*
+home-assistant.log*
+warmind_audit.jsonl*
+known_devices.yaml
+
+# Model files are huge and do not belong in git.
+*.gguf
+*.gguf.part
+
+# Editor and tool settings
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

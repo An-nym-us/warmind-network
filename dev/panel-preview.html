@@ -1,0 +1,174 @@
+<!doctype html>
+<!--
+  Preview the Warmind Network panel without Home Assistant.
+
+  From the repository root run:   python -m http.server 8765
+  then open:                      http://localhost:8765/dev/panel-preview.html
+
+  It feeds the panel made-up data through a fake `hass` object.
+  Add ?dark to the address to see the dark theme, ?empty for a fresh install.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Warmind Network panel preview</title>
+  <style>
+    html, body { margin: 0; }
+    body.dark {
+      --primary-background-color: #111418;
+      --card-background-color: #1b2026;
+      --primary-text-color: #e6e9ee;
+      --secondary-text-color: #9aa4b2;
+      --divider-color: rgba(255, 255, 255, 0.14);
+      --primary-color: #4cc2d6;
+    }
+  </style>
+</head>
+<body>
+  <warmind-panel></warmind-panel>
+  <script type="module" src="../custom_components/warmind/frontend/warmind-panel.js"></script>
+  <script type="module">
+    const params = new URLSearchParams(location.search);
+    if (params.has("dark")) document.body.classList.add("dark");
+    const now = Date.now();
+    const ago = (s) => new Date(now - s * 1000).toISOString();
+
+    const data = {
+      server: { url: "http://192.168.1.10:8080", model: "server default" },
+      modules: [
+        { id: "home", name: "Home control", description: "See and control devices that are exposed to Assist.", enabled: true, tools: [
+          { name: "home__control", description: "", risk: "control" },
+          { name: "home__get_state", description: "", risk: "read" },
+          { name: "home__list_entities", description: "", risk: "read" } ] },
+        { id: "scheduler", name: "Scheduler", description: "Run a device action later, once.", enabled: true, tools: [
+          { name: "scheduler__cancel_scheduled", description: "", risk: "control" },
+          { name: "scheduler__list_scheduled", description: "", risk: "read" },
+          { name: "scheduler__schedule_action", description: "", risk: "control" } ] },
+        { id: "presence", name: "Presence", description: "Run actions when a camera recognises someone arriving.", enabled: true, tools: [
+          { name: "presence__add_arrival_rule", description: "", risk: "admin" },
+          { name: "presence__list_arrival_rules", description: "", risk: "read" },
+          { name: "presence__recent_sightings", description: "", risk: "read" },
+          { name: "presence__remove_arrival_rule", description: "", risk: "admin" },
+          { name: "presence__who_is_home", description: "", risk: "read" } ] },
+        { id: "patterns", name: "Patterns", description: "Find daily habits in device history.", enabled: false, tools: [
+          { name: "patterns__suggest_routines", description: "", risk: "read" } ] },
+      ],
+      graph: params.has("empty") ? { nodes: [], edges: [] } : {
+        nodes: [
+          { id: "person:anna", label: "Anna", kind: "person", detail: "Recognised face" },
+          { id: "person:john", label: "John", kind: "person", detail: "Recognised face" },
+          { id: "timer:a1", label: "Fri 23:30", kind: "timer", detail: "One-off timer" },
+          { id: "rule:1", label: "seen on front_door", kind: "rule", detail: "Match ≥ 85%, at most once per 10 min" },
+          { id: "rule:2", label: "seen on any camera", kind: "rule", detail: "Match ≥ 90%, and person.john is home" },
+          { id: "rule:3", label: "seen on garage", kind: "rule", detail: "Match ≥ 85%" },
+          { id: "job:a1", label: "turn off", kind: "rule", detail: "Scheduled job a1" },
+          { id: "target:light.hallway", label: "Hallway Light", kind: "target", detail: "light.hallway" },
+          { id: "target:scene.welcome_home", label: "Welcome Home", kind: "target", detail: "scene.welcome_home" },
+          { id: "target:media_player.kitchen", label: "Kitchen Speaker", kind: "target", detail: "media_player.kitchen" },
+          { id: "target:light.workshop", label: "Workshop Lights", kind: "target", detail: "light.workshop" },
+          { id: "target:light.porch", label: "Porch Light", kind: "target", detail: "light.porch" },
+        ],
+        edges: [
+          { source: "person:anna", target: "rule:1" },
+          { source: "person:john", target: "rule:2" },
+          { source: "person:john", target: "rule:3" },
+          { source: "timer:a1", target: "job:a1" },
+          { source: "rule:1", target: "target:light.hallway", label: "turn on" },
+          { source: "rule:1", target: "target:scene.welcome_home", label: "turn on" },
+          { source: "rule:2", target: "target:light.hallway", label: "turn on" },
+          { source: "rule:2", target: "target:media_player.kitchen", label: "media play" },
+          { source: "rule:3", target: "target:light.workshop", label: "turn on" },
+          { source: "job:a1", target: "target:light.porch" },
+        ],
+      },
+      pending: params.has("empty") ? [] : [
+        { id: "x1", tool: "home__control", args: { entity_ids: ["lock.front_door"], action: "unlock" },
+          source: "voice", summary: "unlock: Front Door", risk: "sensitive", expires_in: 96 },
+      ],
+      audit: params.has("empty") ? [] : [
+        { time: ago(8), tool: "home__control", args: { entity_ids: ["lock.front_door"], action: "unlock" }, source: "voice", label: "", outcome: "needs_confirmation", detail: "unlock: Front Door" },
+        { time: ago(95), tool: "home__control", args: { entity_ids: ["light.hallway"], action: "turn_on" }, source: "face", label: "face:anna@front_door", outcome: "allowed", detail: "" },
+        { time: ago(310), tool: "scheduler__schedule_action", args: { entity_ids: ["light.porch"], action: "turn_off", at: "23:30" }, source: "chat", label: "", outcome: "allowed", detail: "" },
+        { time: ago(900), tool: "home__control", args: { entity_ids: ["cover.garage_door"], action: "open_cover" }, source: "face", label: "face:john@garage", outcome: "denied", detail: "open cover: Garage Door: sensitive actions cannot run from 'face' because no person is present to confirm them." },
+        { time: ago(1500), tool: "home__get_state", args: { entity_id: "climate.living_room" }, source: "voice", label: "", outcome: "allowed", detail: "" },
+        { time: ago(2100), tool: "home__control", args: { entity_ids: ["light.kitchn"], action: "turn_on" }, source: "voice", label: "", outcome: "error", detail: "light.kitchn does not exist or is not exposed to Assist." },
+      ],
+    };
+
+    // ---- a pretend model server, so the "Model server" section can be tried ----
+    const GB = 1024 ** 3;
+    const server = {
+      supervised: true,
+      app: params.has("empty")
+        ? { state: "stopped", rpc_servers: [], model: "" }
+        : { state: "started", rpc_servers: ["192.168.1.21", "192.168.1.22"], model: "Qwen3-14B-Instruct-Q5_K_M.gguf" },
+      server: params.has("empty") ? { reachable: false, models: [] } : { reachable: true, models: ["Qwen3-14B-Instruct-Q5_K_M.gguf"] },
+      models_dir: "/share/warmind/models",
+      files: params.has("empty") ? [] : [
+        { name: "Mistral-Small-24B-Instruct-Q6_K.gguf", size: 19.3 * GB, partial: false },
+        { name: "Qwen3-14B-Instruct-Q5_K_M.gguf", size: 10.5 * GB, partial: false },
+      ],
+      free: 212 * GB,
+      downloads: [],
+      downloads_allowed: true,
+    };
+    const fail = (message) => { throw { code: "warmind_error", message }; };
+    const fakeFiles = (repo) => {
+      const base = repo.split("/")[1].replace(/-GGUF$/, "");
+      return [["Q4_K_M", 18.5], ["Q5_K_M", 21.7], ["Q6_K", 25.0], ["Q8_0", 32.4], ["F16", 61.0]].map(([quant, gb]) => ({
+        path: `${base}-${quant}.gguf`, name: `${base}-${quant}.gguf`, size: gb * GB, sha256: "0".repeat(64), quant,
+      }));
+    };
+    setInterval(() => {
+      for (const d of server.downloads) {
+        if (d.state !== "downloading") continue;
+        d.done = Math.min(d.total, d.done + d.total / 12);
+        if (d.done >= d.total) {
+          d.state = "done";
+          server.files.push({ name: d.name, size: d.total, partial: false });
+          server.free -= d.total;
+        }
+      }
+    }, 1000);
+
+    const panel = document.querySelector("warmind-panel");
+    panel.hass = {
+      callWS: async (msg) => {
+        switch (msg.type) {
+          case "warmind/overview":
+            return structuredClone(data);
+          case "warmind/server/status":
+            return structuredClone(server);
+          case "warmind/server/apply":
+            if (!msg.rpc_servers.length) fail("Add the address of at least one GPU machine.");
+            server.app = { state: "started", rpc_servers: msg.rpc_servers, model: msg.model };
+            server.server = { reachable: true, models: msg.model ? [msg.model] : [] };
+            return { applied: true };
+          case "warmind/models/search":
+            return ["bartowski", "unsloth", "lmstudio-community"].map((owner, i) => ({
+              repo: `${owner}/${msg.query.trim().replace(/\s+/g, "-")}-32B-GGUF`, downloads: 480000 >> (i * 2), likes: 90 - i * 20,
+            }));
+          case "warmind/models/files":
+            return { repo: msg.repo, files: fakeFiles(msg.repo), skipped: 2 };
+          case "warmind/models/download": {
+            const file = fakeFiles(msg.repo).find((f) => f.path === msg.path);
+            server.downloads = server.downloads.filter((d) => d.name !== file.name);
+            server.downloads.push({ name: file.name, repo: msg.repo, total: file.size, done: 0, state: "downloading", error: "" });
+            return {};
+          }
+          case "warmind/models/cancel":
+            server.downloads = server.downloads.filter((d) => d.name !== msg.name);
+            return { cancelled: true };
+          case "warmind/models/delete":
+            server.files = server.files.filter((f) => f.name !== msg.name);
+            return { deleted: true };
+          default: // approve / reject
+            data.pending = data.pending.filter((p) => p.id !== msg.action_id);
+            return {};
+        }
+      },
+    };
+  </script>
+</body>
+</html>

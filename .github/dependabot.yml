@@ -1,0 +1,12 @@
+# Dependabot opens a pull request when something this project builds on has
+# an update, so pinned versions do not quietly go stale.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /warmind_llama
+    schedule:
+      interval: weekly

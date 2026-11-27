@@ -1,0 +1,12 @@
+build_from:
+  amd64: ghcr.io/home-assistant/amd64-base-debian:bookworm
+  aarch64: ghcr.io/home-assistant/aarch64-base-debian:bookworm
+args:
+  # IMPORTANT: llama-server here and ggml-rpc-server on every GPU machine must
+  # be the SAME llama.cpp version, or they refuse to talk to each other.
+  # `llama-server --version` on a GPU machine prints "build 12030": the tag is
+  # that number with a "b" in front. Change this when you update the GPU machines.
+  LLAMA_CPP_REF: b12030
+  # The exact commit that tag must point to. The build stops if it does not.
+  # `git ls-remote https://github.com/ggml-org/llama.cpp <tag>` prints it.
+  LLAMA_CPP_COMMIT: a91eab67d8389d979d29fdf6633b2edd0718eb4b

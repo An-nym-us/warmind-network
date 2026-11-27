@@ -1,0 +1,6 @@
+# Keep Unix line endings everywhere. The app's start script runs inside a
+# Linux container and will not start if it is saved with Windows line endings.
+* text=auto eol=lf
+*.sh text eol=lf
+*.jpg binary
+*.png binary

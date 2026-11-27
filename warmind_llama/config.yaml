@@ -1,0 +1,41 @@
+name: Warmind llama-server
+version: "0.1.0"
+slug: warmind_llama
+description: Runs the language model for Warmind Network, spread over your GPU machines.
+url: https://github.com/An-nym-us/warmind-network
+arch:
+  - amd64
+  - aarch64
+init: false
+# What this app is allowed, and it is deliberately little: no host network,
+# no extra privileges, no access to Home Assistant's API or the Supervisor,
+# and the shared folder is read-only. These are the defaults; they are
+# written out so a later change shows up in review.
+host_network: false
+hassio_api: false
+homeassistant_api: false
+apparmor: true
+startup: services
+boot: auto
+# No port is published by default: only Home Assistant and other add-ons on
+# this machine can reach the server. Set a port here only if you need to
+# reach it from another computer, and then set api_key as well.
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: llama-server API (leave disabled unless you need outside access)
+map:
+  - type: share
+    read_only: true
+options:
+  rpc_servers: []
+  model: ""
+  context_size: 16384
+  api_key: ""
+schema:
+  # One entry per GPU machine: "192.168.1.21" or "192.168.1.21:50052"
+  rpc_servers:
+    - 'match(^[A-Za-z0-9.-]+(:[0-9]{1,5})?$)'
+  model: 'match(^[A-Za-z0-9._-]*$)'
+  context_size: "int(2048,262144)"
+  api_key: "password?"

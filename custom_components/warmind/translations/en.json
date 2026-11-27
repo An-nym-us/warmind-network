@@ -1,0 +1,110 @@
+{
+  "config": {
+    "step": {
+      "found": {
+        "title": "Language model found",
+        "description": "Found a llama-server at {url}. Press Submit to use it."
+      },
+      "app_installed": {
+        "title": "Almost there",
+        "description": "The Warmind llama-server app is installed but is not running a model yet. Press Submit, then open **Warmind Network** in the sidebar: under *Model server* you can enter your GPU machines, find a model and start it."
+      },
+      "user": {
+        "title": "Connect to llama-server",
+        "description": "No llama-server was found automatically. If you use the Warmind llama-server app, start it and check its log, then try again. Otherwise enter the address of your own `llama-server` (started with `--jinja`).",
+        "data": {
+          "url": "Server address",
+          "api_key": "API key",
+          "allow_remote": "Allow an address outside my local network"
+        },
+        "data_description": {
+          "url": "For example http://192.168.1.10:8080",
+          "api_key": "The value you passed to llama-server with --api-key. Leave empty if you did not set one.",
+          "allow_remote": "Leave this off to keep everything offline. Warmind Network then refuses any address that is not on your own network."
+        }
+      }
+    },
+    "error": {
+      "not_local": "That address is not on your local network. Tick the box below only if you really want to send your home's data there.",
+      "invalid_auth": "The server rejected the API key.",
+      "cannot_connect": "Could not reach llama-server at that address."
+    },
+    "abort": {
+      "single_instance_allowed": "Warmind Network is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Warmind Network options",
+        "data": {
+          "model": "Model name",
+          "prompt": "Instructions for the assistant",
+          "enabled_modules": "Enabled modules",
+          "auto_allow": "Run without asking",
+          "rate_limit_per_minute": "Tool calls allowed per minute",
+          "temperature": "Temperature",
+          "max_tokens": "Longest reply (tokens)",
+          "guarded_entities": "Guarded devices",
+          "allow_downloads": "Allow model downloads from Hugging Face"
+        },
+        "data_description": {
+          "model": "Only needed if your server hosts more than one model.",
+          "enabled_modules": "A disabled module's tools are hidden from the model and refused if called. Your own modules appear here once their file is in the warmind_modules folder.",
+          "auto_allow": "Anything above this level needs an administrator to approve it in the Warmind Network panel.",
+          "rate_limit_per_minute": "A safety brake in case the model gets stuck in a loop.",
+          "guarded_entities": "Anything that affects the security of your home: locks, alarms and garage doors, and also any switch, script or button that opens or unlocks something. Unlocking, disarming and opening always need your approval; for a guarded switch, script or button every action does. Do not also expose these to Assist, or Home Assistant's built-in voice commands could operate them without asking.",
+          "allow_downloads": "Model search and download in the panel is the only feature that uses the internet, and only when you press the button. Switch this off to block it completely."
+        }
+      }
+    }
+  },
+  "selector": {
+    "auto_allow": {
+      "options": {
+        "control": "Reading and everyday control (lights, media, locking)",
+        "read": "Reading only: every action needs approval"
+      }
+    }
+  },
+  "services": {
+    "report_face": {
+      "name": "Report a recognised face",
+      "description": "Tell Warmind Network that a camera recognised someone. Call this from an automation fed by your face recognition system.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "The recognised person's name."
+        },
+        "camera": {
+          "name": "Camera",
+          "description": "Which camera saw them."
+        },
+        "confidence": {
+          "name": "Confidence",
+          "description": "Match score from 0 to 1."
+        }
+      }
+    },
+    "approve_action": {
+      "name": "Approve a pending action",
+      "description": "Run an action that is waiting for approval. Administrators only.",
+      "fields": {
+        "action_id": {
+          "name": "Action ID",
+          "description": "The action_id from the warmind_confirmation_requested event."
+        }
+      }
+    },
+    "reject_action": {
+      "name": "Reject a pending action",
+      "description": "Discard an action that is waiting for approval. Administrators only.",
+      "fields": {
+        "action_id": {
+          "name": "Action ID",
+          "description": "The action_id from the warmind_confirmation_requested event."
+        }
+      }
+    }
+  }
+}

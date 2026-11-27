@@ -1,0 +1,33 @@
+report_face:
+  fields:
+    name:
+      required: true
+      example: anna
+      selector:
+        text:
+    camera:
+      example: front_door
+      selector:
+        text:
+    confidence:
+      required: true
+      example: 0.92
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+
+approve_action:
+  fields:
+    action_id:
+      required: true
+      selector:
+        text:
+
+reject_action:
+  fields:
+    action_id:
+      required: true
+      selector:
+        text:
