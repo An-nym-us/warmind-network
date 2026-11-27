@@ -1,6 +1,24 @@
 {
   "config": {
     "step": {
+      "user": {
+        "title": "Set up the language model",
+        "description": "Warmind Network needs a model server. It can install one on this Home Assistant machine and connect it to your GPU machines.",
+        "menu_options": {
+          "gpu_machines": "Install the model server for me (recommended)",
+          "manual": "I already run my own llama-server"
+        }
+      },
+      "gpu_machines": {
+        "title": "Your GPU machines",
+        "description": "Enter the address of each machine running `ggml-rpc-server`, separated by commas. You can leave this empty and add them later.\n\nWhen you press Submit, Warmind Network adds its app repository and installs the **Warmind llama-server** app on this machine. The app builds llama.cpp, which can take 10 minutes or more.",
+        "data": {
+          "gpu_machines": "GPU machine addresses"
+        },
+        "data_description": {
+          "gpu_machines": "For example: 192.168.0.155, 192.168.0.156. Add :port only if it is not 50052."
+        }
+      },
       "found": {
         "title": "Language model found",
         "description": "Found a llama-server at {url}. Press Submit to use it."
@@ -9,9 +27,9 @@
         "title": "Almost there",
         "description": "The Warmind llama-server app is installed but is not running a model yet. Press Submit, then open **Warmind Network** in the sidebar: under *Model server* you can enter your GPU machines, find a model and start it."
       },
-      "user": {
-        "title": "Connect to llama-server",
-        "description": "No llama-server was found automatically. If you use the Warmind llama-server app, start it and check its log, then try again. Otherwise enter the address of your own `llama-server` (started with `--jinja`).",
+      "manual": {
+        "title": "Connect to your own llama-server",
+        "description": "Enter the address of the `llama-server` you run yourself (started with `--jinja`). Its web address usually ends in `:8080`.\n\nThis is **not** the address of a GPU machine. GPU machines (port 50052) are entered in the Warmind Network panel, or by going back and letting Warmind Network install the model server for you.",
         "data": {
           "url": "Server address",
           "api_key": "API key",
@@ -27,10 +45,16 @@
     "error": {
       "not_local": "That address is not on your local network. Tick the box below only if you really want to send your home's data there.",
       "invalid_auth": "The server rejected the API key.",
-      "cannot_connect": "Could not reach llama-server at that address."
+      "cannot_connect": "Could not reach llama-server at that address.",
+      "looks_like_rpc": "Port 50052 belongs to a GPU machine, not to llama-server. Close this and choose “Install the model server for me”, or enter your own llama-server's address (usually port 8080).",
+      "bad_address": "One of those is not a valid address. Use something like 192.168.0.155"
     },
     "abort": {
-      "single_instance_allowed": "Warmind Network is already set up."
+      "single_instance_allowed": "Warmind Network is already set up.",
+      "install_failed": "The model server app could not be installed: {error}\n\nYou can install **Warmind llama-server** yourself from the App store (repository https://github.com/An-nym-us/warmind-network), then add this integration again."
+    },
+    "progress": {
+      "install_app": "Installing the model server app. This builds llama.cpp and can take 10 minutes or more. Keep this window open."
     }
   },
   "options": {

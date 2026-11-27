@@ -207,7 +207,7 @@ async def test_config_flow_copes_when_supervisor_is_not_ready(
         patch.object(LlamaClient, "models", AsyncMock(side_effect=LlamaError("nothing"))),
     ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert result["type"] == "form" and result["step_id"] == "user"
+    assert result["type"] == "form" and result["step_id"] == "manual"
 
 
 async def test_config_flow_refuses_internet_addresses(hass, enable_custom_integrations, llama):
@@ -217,7 +217,7 @@ async def test_config_flow_refuses_internet_addresses(hass, enable_custom_integr
         AsyncMock(return_value=(None, False)),
     ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "manual"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_URL: "http://8.8.8.8:8080", "allow_remote": False}
     )

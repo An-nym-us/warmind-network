@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Any
+from urllib.parse import urlsplit
 
 import voluptuous as vol
 
@@ -16,6 +19,7 @@ from homeassistant.const import CONF_API_KEY, CONF_URL
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.hassio import is_hassio
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -49,8 +53,14 @@ from .const import (
     DEFAULT_TEMPERATURE,
     DOMAIN,
 )
+from .app_installer import AppInstallError, async_install_app, parse_gpu_machines
 from .core.llama_client import LlamaAuthError, LlamaClient, LlamaError
 from .core.netguard import url_is_local
+
+_LOGGER = logging.getLogger(__name__)
+
+CONF_GPU_MACHINES = "gpu_machines"
+RPC_PORT = 50052  # ggml-rpc-server's default port, on the GPU machines
 
 USER_SCHEMA = vol.Schema(
     {
@@ -75,6 +85,9 @@ class WarmindConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     _found_url: str | None = None
+    _gpu_machines: list[str] = []
+    _install_task: asyncio.Task | None = None
+    _install_error: str = ""
 
     async def _find_server(self) -> tuple[str | None, bool]:
         """Look for a llama-server we can use without asking any questions.
@@ -146,22 +159,106 @@ class WarmindConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        if user_input is None:
-            found, answering = await self._find_server()
-            if found:
-                self._found_url = found
-                if answering:
-                    return await self.async_step_found()
-                return await self.async_step_app_installed()
+        """Work out which setup path applies. Nothing is asked here."""
+        found, answering = await self._find_server()
+        if found:
+            self._found_url = found
+            if answering:
+                return await self.async_step_found()
+            return await self.async_step_app_installed()
+        if is_hassio(self.hass):
+            # Home Assistant OS, no model server yet: offer to install the
+            # app, or to point at a llama-server you run yourself.
+            return self.async_show_menu(
+                step_id="user", menu_options=["gpu_machines", "manual"]
+            )
+        return await self.async_step_manual()
 
+    async def async_step_gpu_machines(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the GPU machines, then install the model server app."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                self._gpu_machines = parse_gpu_machines(user_input.get(CONF_GPU_MACHINES, ""))
+            except ValueError:
+                errors[CONF_GPU_MACHINES] = "bad_address"
+            else:
+                return await self.async_step_install_app()
+        return self.async_show_form(
+            step_id="gpu_machines",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional(CONF_GPU_MACHINES): str}), user_input
+            ),
+            errors=errors,
+        )
+
+    async def async_step_install_app(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show a spinner while the Supervisor installs the app."""
+        if self._install_task is None:
+            self._install_task = self.hass.async_create_task(
+                async_install_app(self.hass, self._gpu_machines)
+            )
+        if not self._install_task.done():
+            return self.async_show_progress(
+                step_id="install_app",
+                progress_action="install_app",
+                progress_task=self._install_task,
+            )
+        try:
+            self._found_url = self._install_task.result()
+        except AppInstallError as err:
+            self._install_error = str(err)
+            return self.async_show_progress_done(next_step_id="install_failed")
+        except Exception:  # noqa: BLE001 - show a message, not a stack trace
+            _LOGGER.exception("Unexpected error installing the model server app")
+            self._install_error = "unexpected error, see the Home Assistant log"
+            return self.async_show_progress_done(next_step_id="install_failed")
+        finally:
+            self._install_task = None
+        return self.async_show_progress_done(next_step_id="install_finished")
+
+    async def async_step_install_finished(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the "almost there" screen after the install.
+
+        When the install finishes very quickly, Home Assistant hands this step
+        the input from the GPU machines form. Ignore it, so the screen is
+        always shown and never skipped by accident.
+        """
+        return await self.async_step_app_installed()
+
+    async def async_step_install_failed(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return self.async_abort(
+            reason="install_failed",
+            description_placeholders={"error": self._install_error},
+        )
+
+    async def async_step_manual(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Connect to a llama-server you run yourself."""
         errors: dict[str, str] = {}
         if user_input is not None:
             url = user_input[CONF_URL].strip().rstrip("/")
             api_key = user_input.get(CONF_API_KEY) or None
+            try:
+                port = urlsplit(url).port
+            except ValueError:
+                port = None
             # The offline guard: refuse an address outside your own network
             # unless you tick the box and take that decision yourself.
             is_local = await self.hass.async_add_executor_job(url_is_local, url)
-            if not is_local and not user_input[CONF_ALLOW_REMOTE]:
+            if port == RPC_PORT:
+                # A common mix-up: that is a GPU machine, not llama-server.
+                errors["base"] = "looks_like_rpc"
+            elif not is_local and not user_input[CONF_ALLOW_REMOTE]:
                 errors["base"] = "not_local"
             else:
                 client = LlamaClient(async_get_clientsession(self.hass), url, api_key)
@@ -174,7 +271,7 @@ class WarmindConfigFlow(ConfigFlow, domain=DOMAIN):
                 else:
                     return self._create(url, api_key, user_input[CONF_ALLOW_REMOTE])
         return self.async_show_form(
-            step_id="user",
+            step_id="manual",
             data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input),
             errors=errors,
         )

@@ -28,7 +28,7 @@ lights. It can never unlock the door.
 | **Approval panel** | A sidebar page with a graph of who and what triggers which devices, pending approvals, every tool, and a log of every call. |
 | **Audit log** | Every tool call, allowed or refused, in `warmind_audit.jsonl` and as a `warmind_tool_call` event. |
 | **Offline by design** | Setup refuses a model server outside your network. The only internet use is model search and download, only when you press the button, and it can be switched off. |
-| **Setup from one page** | An app runs the model. In the panel you type your GPU machines' addresses, pick a model and press start. |
+| **Guided setup** | Type your GPU machines' addresses and Warmind Network installs its model server app for you. Then pick a model in the panel and press start. |
 | **Model search** | Search Hugging Face from the panel, see which files fit your GPU memory, download with checksum verification, switch models with one click. |
 | **Your own modules** | Drop one Python file in a folder. About 30 lines for a useful tool. |
 
@@ -80,26 +80,23 @@ Everything under `core/` is plain Python with no Home Assistant imports.
 You need `ggml-rpc-server` running on each GPU machine. That is all.
 (Home Assistant used to call apps "add-ons"; they are the same thing.)
 
-1. **Add the model server app.** Click the button, confirm, then install
-   **Warmind llama-server** from the App store. Do not configure or start it.
-
-   [![Add this app repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FAn-nym-us%2Fwarmind-network)
-
-2. **Add the integration from the Marketplace.** Click the button and
+1. **Install the integration from the Marketplace.** Click the button and
    press **Install**. The first time, Home Assistant asks you to connect
    GitHub: it shows a code, and you approve it on github.com.
 
    [![Open this repository in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=An-nym-us&repository=warmind-network&category=integration)
 
-   The setup page then opens by itself: press **Submit**. If it does not,
-   restart Home Assistant and click this:
+2. **Set it up.** The setup page opens by itself (if not, restart Home
+   Assistant and click the button below). Choose **Install the model server
+   for me**, type your GPU machines' addresses, and press **Submit**.
+   Warmind Network then installs its model server app on your Home Assistant
+   machine. That builds llama.cpp and can take 10 minutes or more.
 
    [![Add the Warmind Network integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=warmind)
 
-3. Open **Warmind Network** in the sidebar. Under **Model server**:
-   - type your GPU machines' addresses,
-   - search Hugging Face, pick a file marked "fits", press **Download**,
-   - select it and press **Save and start**.
+3. **Pick a model.** Open **Warmind Network** in the sidebar. Under **Model
+   server**, search Hugging Face, pick a file marked "fits", press
+   **Download**, then select it and press **Save and start**.
 4. **Settings → Voice assistants**: choose Warmind Network as the
    conversation agent.
 
@@ -122,7 +119,9 @@ up in the panel.
 <details>
 <summary>Without the buttons, or on Home Assistant older than 2026.11</summary>
 
-- **App:** Settings → Apps → App store → ⋮ → Repositories, add `https://github.com/An-nym-us/warmind-network`.
+- **App by hand:** Settings → Apps → App store → ⋮ → Repositories, add
+  `https://github.com/An-nym-us/warmind-network`, and install **Warmind
+  llama-server**. Setup then finds it instead of installing it.
 - **Integration, 2026.11 or newer:** Settings → Marketplace → **Add from
   link**, enter `An-nym-us/warmind-network`, press **Add**, then open it and
   press **Install**. (The Marketplace is HACS, built into Home Assistant.)

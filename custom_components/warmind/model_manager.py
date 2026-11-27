@@ -37,6 +37,23 @@ APP_SLUG_SUFFIX = "warmind_llama"
 _RPC_ADDRESS = re.compile(r"^[A-Za-z0-9.\-]+(:[0-9]{1,5})?$")
 SPARE_BYTES = 2 * 1024**3  # keep this much disk free after a download
 MAX_GPU_MACHINES = 16
+
+
+def clean_gpu_address(text: str) -> str:
+    """Tidy one GPU machine address and check it.
+
+    People paste these in many shapes, so "http://192.168.0.155:50052/" is
+    accepted and becomes "192.168.0.155:50052". Anything that is not a plain
+    host name or IP address, with an optional port, raises ValueError.
+    """
+    address = text.strip()
+    for prefix in ("http://", "https://"):
+        if address.lower().startswith(prefix):
+            address = address[len(prefix):]
+    address = address.rstrip("/")
+    if not _RPC_ADDRESS.match(address):
+        raise ValueError(text.strip())
+    return address
 MAX_DOWNLOADS = 2
 
 
@@ -188,14 +205,16 @@ class ModelManager:
 
     async def apply(self, rpc_servers: list[str], model: str) -> dict:
         """Save the GPU machine list and model choice, then (re)start the app."""
-        servers = [s.strip() for s in rpc_servers if s.strip()]
+        try:
+            servers = [clean_gpu_address(s) for s in rpc_servers if s.strip()]
+        except ValueError as err:
+            raise HubError(
+                f"'{err}' is not a valid address. Use something like 192.168.1.21"
+            ) from err
         if not servers:
             raise HubError("Add the address of at least one GPU machine.")
         if len(servers) > MAX_GPU_MACHINES:
             raise HubError("Too many GPU machines.")
-        for server in servers:
-            if not _RPC_ADDRESS.match(server):
-                raise HubError(f"'{server}' is not a valid address. Use something like 192.168.1.21")
         if model:
             model = safe_file_name(model)
             exists = await self.hass.async_add_executor_job((self.models_dir / model).is_file)
