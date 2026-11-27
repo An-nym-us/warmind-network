@@ -85,12 +85,14 @@ You need `ggml-rpc-server` running on each GPU machine. That is all.
 
    [![Add this app repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FAn-nym-us%2Fwarmind-network)
 
-2. **Add the integration through HACS.** Click the button, press
-   **Download**, then restart Home Assistant.
+2. **Add the integration from the Marketplace.** Click the button and
+   press **Install**. The first time, Home Assistant asks you to connect
+   GitHub: it shows a code, and you approve it on github.com.
 
-   [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=An-nym-us&repository=warmind-network&category=integration)
+   [![Open this repository in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=An-nym-us&repository=warmind-network&category=integration)
 
-   Then click this one and press **Submit**:
+   The setup page then opens by itself: press **Submit**. If it does not,
+   restart Home Assistant and click this:
 
    [![Add the Warmind Network integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=warmind)
 
@@ -118,14 +120,17 @@ Already have a model file? Copy it into `share/warmind/models` and it shows
 up in the panel.
 
 <details>
-<summary>Without the buttons, or without HACS</summary>
+<summary>Without the buttons, or on Home Assistant older than 2026.11</summary>
 
 - **App:** Settings → Apps → App store → ⋮ → Repositories, add `https://github.com/An-nym-us/warmind-network`.
-- **Integration with HACS:** HACS → ⋮ → Custom repositories, add `https://github.com/An-nym-us/warmind-network`
-  with type *Integration*, then download it and restart.
-- **Integration without HACS:** copy the `custom_components/warmind` folder
-  from this repository into your `config/custom_components/` folder and
-  restart.
+- **Integration, 2026.11 or newer:** Settings → Marketplace → **Add from
+  link**, enter `An-nym-us/warmind-network`, press **Add**, then open it and
+  press **Install**. (The Marketplace is HACS, built into Home Assistant.)
+- **Integration, older versions with HACS:** HACS → ⋮ → Custom repositories,
+  add `https://github.com/An-nym-us/warmind-network` with type *Integration*,
+  then download it and restart.
+- **Integration by hand:** copy the `custom_components/warmind` folder from
+  this repository into your `config/custom_components/` folder and restart.
 - Then Settings → Devices & services → Add integration → Warmind Network.
 
 </details>
