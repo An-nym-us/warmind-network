@@ -80,13 +80,20 @@ Everything under `core/` is plain Python with no Home Assistant imports.
 You need `ggml-rpc-server` running on each GPU machine. That is all.
 (Home Assistant used to call apps "add-ons"; they are the same thing.)
 
-1. **Settings → Apps → App store → ⋮ → Repositories**, add
-   `https://github.com/An-nym-us/warmind-network`, then install
-   **Warmind llama-server**. Do not
-   configure or start it.
-2. Copy `custom_components/warmind` into `config/custom_components/`, restart,
-   then **Settings → Devices & services → Add integration → Warmind Network**
-   and press **Submit**.
+1. **Add the model server app.** Click the button, confirm, then install
+   **Warmind llama-server** from the App store. Do not configure or start it.
+
+   [![Add this app repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FAn-nym-us%2Fwarmind-network)
+
+2. **Add the integration through HACS.** Click the button, press
+   **Download**, then restart Home Assistant.
+
+   [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=An-nym-us&repository=warmind-network&category=integration)
+
+   Then click this one and press **Submit**:
+
+   [![Add the Warmind Network integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=warmind)
+
 3. Open **Warmind Network** in the sidebar. Under **Model server**:
    - type your GPU machines' addresses,
    - search Hugging Face, pick a file marked "fits", press **Download**,
@@ -109,6 +116,19 @@ several minutes. Its version must match your `ggml-rpc-server`s: see
 
 Already have a model file? Copy it into `share/warmind/models` and it shows
 up in the panel.
+
+<details>
+<summary>Without the buttons, or without HACS</summary>
+
+- **App:** Settings → Apps → App store → ⋮ → Repositories, add `https://github.com/An-nym-us/warmind-network`.
+- **Integration with HACS:** HACS → ⋮ → Custom repositories, add `https://github.com/An-nym-us/warmind-network`
+  with type *Integration*, then download it and restart.
+- **Integration without HACS:** copy the `custom_components/warmind` folder
+  from this repository into your `config/custom_components/` folder and
+  restart.
+- Then Settings → Devices & services → Add integration → Warmind Network.
+
+</details>
 
 ### The manual way
 
