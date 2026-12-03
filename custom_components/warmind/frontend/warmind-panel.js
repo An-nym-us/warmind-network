@@ -112,6 +112,11 @@ const STYLE = `
   .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 8px 0; }
   .pill.good { border-color: var(--hm-control); color: var(--hm-control); }
   .pill.bad { border-color: var(--hm-admin); color: var(--hm-admin); }
+  .pill.warn { border-color: var(--hm-sensitive); color: var(--hm-sensitive); }
+  details.logbox { margin: 12px 0 4px; border: 1px solid var(--hm-line); border-radius: 10px; padding: 8px 12px; }
+  details.logbox summary { cursor: pointer; font-weight: 600; }
+  details.logbox summary:focus-visible { outline: 2px solid var(--hm-accent); outline-offset: 2px; }
+  pre.log { max-height: 280px; margin-top: 10px; font-size: 11.5px; line-height: 1.5; }
   .field { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
     text-transform: uppercase; color: var(--hm-muted); margin: 18px 0 6px; }
   input[type="text"], input[type="search"], input[type="number"] {
@@ -194,6 +199,18 @@ function gigabytes(bytes) {
   return gb >= 10 ? `${gb.toFixed(0)} GB` : `${gb.toFixed(1)} GB`;
 }
 
+/** Make an app log readable: drop colour codes, keep the last lines. */
+function tidyLog(text, lines = 80) {
+  return text
+    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line, i, all) => line !== "" || (i > 0 && all[i - 1] !== ""))
+    .slice(-lines)
+    .join("\n")
+    .trim();
+}
+
 /** Rough guide: will a model file of this size fit in this much GPU memory? */
 function fitOf(bytes, vramGb) {
   const share = bytes / (vramGb * 1024 ** 3);
@@ -234,6 +251,9 @@ class WarmindPanel extends HTMLElement {
       busy: false,
       error: "",
       bars: new Map(),    // download name -> {bar, text} elements
+      log: "",            // last lines of the model server app's log
+      logOpen: null,      // null = decide automatically (open when there is a problem)
+      logError: "",
     };
 
     // Fixed skeleton. Each box is refilled on its own schedule.
@@ -350,6 +370,44 @@ class WarmindPanel extends HTMLElement {
       els.bar.style.width = `${percent}%`;
       els.text.textContent = `${percent}% of ${gigabytes(d.total)}`;
     }
+    // Keep the log fresh while it is on screen.
+    if (status.app && this._logShown()) this._loadLog();
+  }
+
+  /** Is the log open? Unless you opened or closed it yourself, it opens by
+   *  itself whenever the server is not answering. */
+  _logShown() {
+    const ms = this._ms;
+    if (ms.logOpen !== null) return ms.logOpen;
+    return Boolean(ms.status && ms.status.app && !ms.status.server.reachable);
+  }
+
+  /** Fetch the last lines of the app's log, the same way Home Assistant's own
+   *  app page does. Only administrators can reach it. */
+  async _loadLog() {
+    const ms = this._ms;
+    const app = ms.status && ms.status.app;
+    if (!app || !this._hass.fetchWithAuth) return;
+    let text = ms.log;
+    let error = "";
+    try {
+      const response = await this._hass.fetchWithAuth(
+        `/api/hassio/addons/${encodeURIComponent(app.slug)}/logs`,
+        { headers: { Accept: "text/plain" } }
+      );
+      if (!response.ok) throw new Error(`Home Assistant answered ${response.status}`);
+      text = tidyLog(await response.text());
+    } catch (err) {
+      error = `Could not read the log (${(err && err.message) || "unknown error"}). It is also under Settings → Apps → Warmind llama-server → Log.`;
+    }
+    if (text === ms.log && error === ms.logError) return;
+    ms.log = text;
+    ms.logError = error;
+    // Update in place when possible, so nothing you are typing is disturbed.
+    if (ms.logEl) {
+      ms.logEl.textContent = error || text || "The log is empty.";
+      ms.logEl.scrollTop = ms.logEl.scrollHeight;
+    }
   }
 
   /** Run one model-server command, show any error, then refresh. */
@@ -400,17 +458,49 @@ class WarmindPanel extends HTMLElement {
 
     // --- status ---
     const running = st.server.reachable;
+    const loading = !running && st.server.loading;
     section.append(h("div", { class: "row" },
-      h("span", { class: `pill ${running ? "good" : "bad"}` },
-        running ? `Answering: ${st.server.models.join(", ") || "model loaded"}` : "Not answering"),
+      h("span", { class: `pill ${running ? "good" : loading ? "warn" : "bad"}` },
+        running ? `Answering: ${st.server.models.join(", ") || "model loaded"}`
+          : loading ? "Loading model…" : "Not answering"),
       st.supervised && h("span", { class: "pill" },
         st.app ? `App is ${st.app.state}` : "App not installed"),
       h("span", { class: "pill" }, `${gigabytes(st.free)} free on disk`)));
-    if (!running && st.app && st.app.state === "started") {
+    if (loading) {
       section.append(h("div", { class: "note" },
-        "The app is starting. Loading a model onto the GPU machines can take several minutes the first time; its progress is in the app's Log tab."));
+        "The model is being loaded onto the GPU machines. A large model can take several minutes the first time. The log below shows progress."));
+    } else if (!running && st.app && st.app.state === "started") {
+      section.append(h("div", { class: "note" },
+        "The app is running but the server is not answering yet. If this lasts more than a minute, the log below says why."));
+    } else if (!running && st.app && (st.app.model || st.app.rpc_servers.length)) {
+      section.append(h("div", { class: "note" },
+        "The app is not running. If you pressed Save and start and it stopped again, the last lines of the log below say why."));
     }
     if (ms.error) section.append(h("div", { class: "error", role: "alert" }, ms.error));
+
+    // --- log ---
+    ms.logEl = null;
+    if (st.app) {
+      const open = this._logShown();
+      const logEl = h("pre", { class: "log", tabindex: "0", "aria-label": "Model server log" },
+        ms.logError || ms.log || "Loading the log…");
+      ms.logEl = logEl;
+      const details = h("details", { class: "logbox", open },
+        h("summary", {}, "Model server log"),
+        logEl,
+        h("div", { class: "row" },
+          h("button", { class: "small", onclick: () => this._loadLog() }, "Refresh log"),
+          h("span", { class: "note" }, "The last lines the app wrote. Errors are usually at the bottom.")));
+      details.addEventListener("toggle", () => {
+        ms.logOpen = details.open;
+        if (details.open) this._loadLog();
+      });
+      section.append(details);
+      if (open) {
+        this._loadLog();
+        setTimeout(() => { logEl.scrollTop = logEl.scrollHeight; }, 0);
+      }
+    }
 
     // --- GPU machines ---
     section.append(

@@ -367,8 +367,8 @@ async def test_search_download_and_switch_model_from_the_panel(hass, manager, ha
 
     status = (await call(type="warmind/server/status"))["result"]
     assert status["files"] == [{"name": NAME, "size": len(MODEL_BYTES), "partial": False}]
-    assert status["app"] == {"state": "stopped", "rpc_servers": [], "model": ""}
-    assert status["server"] == {"reachable": True, "models": ["tiny"]}
+    assert status["app"] == {"slug": APP, "state": "stopped", "rpc_servers": [], "model": ""}
+    assert status["server"] == {"reachable": True, "loading": False, "models": ["tiny"]}
 
     applied = await call(
         type="warmind/server/apply",
@@ -391,6 +391,20 @@ async def test_search_download_and_switch_model_from_the_panel(hass, manager, ha
     assert supervisor.calls[-1] == ("restart", APP)
     refused = await call(type="warmind/models/delete", name=NAME)
     assert refused["success"] is False and "in use" in refused["error"]["message"]
+
+
+async def test_status_tells_loading_from_not_answering(manager):
+    from custom_components.warmind.core.llama_client import LlamaError, LlamaLoadingError
+
+    models, *_ = manager
+    with patch.object(LlamaClient, "models", AsyncMock(side_effect=LlamaLoadingError("loading"))):
+        assert (await models.status())["server"] == {
+            "reachable": False, "loading": True, "models": []
+        }
+    with patch.object(LlamaClient, "models", AsyncMock(side_effect=LlamaError("refused"))):
+        assert (await models.status())["server"] == {
+            "reachable": False, "loading": False, "models": []
+        }
 
 
 async def test_apply_refuses_bad_input(manager):

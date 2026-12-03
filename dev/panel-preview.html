@@ -101,8 +101,8 @@
     const server = {
       supervised: true,
       app: params.has("empty")
-        ? { state: "stopped", rpc_servers: [], model: "" }
-        : { state: "started", rpc_servers: ["192.168.1.21", "192.168.1.22"], model: "Qwen3-14B-Instruct-Q5_K_M.gguf" },
+        ? { slug: "a1b2c3d4_warmind_llama", state: "stopped", rpc_servers: [], model: "" }
+        : { slug: "a1b2c3d4_warmind_llama", state: "started", rpc_servers: ["192.168.1.21", "192.168.1.22"], model: "Qwen3-14B-Instruct-Q5_K_M.gguf" },
       server: params.has("empty") ? { reachable: false, models: [] } : { reachable: true, models: ["Qwen3-14B-Instruct-Q5_K_M.gguf"] },
       models_dir: "/share/warmind/models",
       files: params.has("empty") ? [] : [
@@ -133,7 +133,23 @@
     }, 1000);
 
     const panel = document.querySelector("warmind-panel");
+    const fakeLog = [
+      "\u001b[32m[16:31:02] INFO: Model: /share/warmind/models/Qwen3-14B-Instruct-Q5_K_M.gguf\u001b[0m",
+      "\u001b[32m[16:31:02] INFO: GPU machines: 192.168.1.21:50052,192.168.1.22:50052\u001b[0m",
+      "build: 12030 (a91eab67d) with GNU 12.2.0 for Linux x86_64",
+      "main: binding port with default address family",
+      "srv    load_model: loading model '/share/warmind/models/Qwen3-14B-Instruct-Q5_K_M.gguf'",
+      params.has("failed")
+        ? "ggml-rpc.cpp:653: Failed to connect to 192.168.1.21:50052"
+        : "llama_model_load_from_file_impl: using device RPC0 (192.168.1.21:50052) - 24133 MiB free",
+    ].join("\n");
+    if (params.has("loading")) server.server = { reachable: false, loading: true, models: [] };
+    if (params.has("failed")) {
+      server.server = { reachable: false, loading: false, models: [] };
+      server.app.state = "stopped";
+    }
     panel.hass = {
+      fetchWithAuth: async () => ({ ok: true, status: 200, text: async () => fakeLog }),
       callWS: async (msg) => {
         switch (msg.type) {
           case "warmind/overview":
@@ -142,8 +158,8 @@
             return structuredClone(server);
           case "warmind/server/apply":
             if (!msg.rpc_servers.length) fail("Add the address of at least one GPU machine.");
-            server.app = { state: "started", rpc_servers: msg.rpc_servers, model: msg.model };
-            server.server = { reachable: true, models: msg.model ? [msg.model] : [] };
+            server.app = { slug: "a1b2c3d4_warmind_llama", state: "started", rpc_servers: msg.rpc_servers, model: msg.model };
+            server.server = { reachable: true, loading: false, models: msg.model ? [msg.model] : [] };
             return { applied: true };
           case "warmind/models/search":
             return ["bartowski", "unsloth", "lmstudio-community"].map((owner, i) => ({

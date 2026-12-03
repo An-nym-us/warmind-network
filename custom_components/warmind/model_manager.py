@@ -25,7 +25,7 @@ from homeassistant.helpers.hassio import is_hassio
 
 from .const import CONF_ALLOW_DOWNLOADS
 from .core.hub import HubClient, HubError, safe_file_name
-from .core.llama_client import LlamaError
+from .core.llama_client import LlamaError, LlamaLoadingError
 
 if TYPE_CHECKING:
     from .core.llama_client import LlamaClient
@@ -244,15 +244,19 @@ class ModelManager:
     async def status(self) -> dict:
         disk = await self.hass.async_add_executor_job(self._list_disk)
         app = await self._find_app()
+        loading = False
         try:
             loaded = await asyncio.wait_for(self._llama.models(), timeout=4)
             reachable = True
+        except LlamaLoadingError:
+            loaded, reachable, loading = [], False, True
         except (LlamaError, TimeoutError):
             loaded, reachable = [], False
         return {
             "supervised": is_hassio(self.hass),
             "app": (
                 {
+                    "slug": app["slug"],  # the panel uses it to fetch the app's log
                     "state": app["state"],
                     "rpc_servers": list(app["options"].get("rpc_servers") or []),
                     "model": app["options"].get("model") or "",
@@ -260,7 +264,7 @@ class ModelManager:
                 if app
                 else None
             ),
-            "server": {"reachable": reachable, "models": loaded},
+            "server": {"reachable": reachable, "loading": loading, "models": loaded},
             "models_dir": str(self.models_dir),
             "files": disk["files"],
             "free": disk["free"],

@@ -31,6 +31,10 @@ class LlamaAuthError(LlamaError):
     """The API key was rejected."""
 
 
+class LlamaLoadingError(LlamaError):
+    """The server is up but still loading its model. Try again shortly."""
+
+
 @dataclass
 class ToolCall:
     id: str
@@ -75,6 +79,10 @@ class LlamaClient:
                     raise LlamaError("llama-server tried to redirect; refusing to follow")
                 if response.status >= 400:
                     body = (await response.text())[:300]
+                    # While a model loads, llama-server answers every request
+                    # with 503 and the message "Loading model".
+                    if response.status == 503 and "Loading model" in body:
+                        raise LlamaLoadingError("llama-server is still loading the model")
                     raise LlamaError(f"llama-server returned {response.status}: {body}")
                 return await response.json(content_type=None)
         except (aiohttp.ClientError, asyncio.TimeoutError, json.JSONDecodeError) as err:

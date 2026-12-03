@@ -11,6 +11,7 @@ from custom_components.warmind.core.llama_client import (
     LlamaAuthError,
     LlamaClient,
     LlamaError,
+    LlamaLoadingError,
 )
 
 
@@ -28,6 +29,13 @@ async def server(socket_enabled):
         mode = seen["body"]["messages"][-1]["content"]
         if mode == "broken":
             return web.Response(status=500, text="out of memory")
+        if mode == "loading":  # exactly what llama-server sends while a model loads
+            return web.json_response(
+                {"error": {"message": "Loading model", "type": "unavailable_error", "code": 503}},
+                status=503,
+            )
+        if mode == "busy":
+            return web.Response(status=503, text="overloaded")
         if mode == "redirect":
             raise web.HTTPFound("http://example.com/v1/chat/completions")
         message = {"role": "assistant", "content": "<think>hmm</think> Hello there."}
@@ -82,6 +90,13 @@ async def test_errors(server):
     client = LlamaClient(session, url, "good-key")
     with pytest.raises(LlamaError, match="500"):
         await client.chat([{"role": "user", "content": "broken"}])
+    # "Still loading the model" is its own error, so the panel can say so...
+    with pytest.raises(LlamaLoadingError):
+        await client.chat([{"role": "user", "content": "loading"}])
+    # ...but any other 503 is an ordinary failure.
+    with pytest.raises(LlamaError) as other:
+        await client.chat([{"role": "user", "content": "busy"}])
+    assert not isinstance(other.value, LlamaLoadingError)
     # A redirect is never followed: it could lead off the local network.
     with pytest.raises(LlamaError):
         await client.chat([{"role": "user", "content": "redirect"}])

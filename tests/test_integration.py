@@ -155,7 +155,7 @@ async def test_fresh_install_sets_up_before_any_model_exists(
         runtime = get_runtime(hass)
         assert runtime is not None  # loaded even though the server is down
         status = await runtime.models.status()
-        assert status["server"] == {"reachable": False, "models": []}
+        assert status["server"] == {"reachable": False, "loading": False, "models": []}
 
         # Talking to it gives a clear error, not a crash.
         llama.side_effect = LlamaError("not running")

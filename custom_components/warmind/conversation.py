@@ -39,7 +39,7 @@ from .const import (
     LLM_API_ID,
     MAX_TOOL_ROUNDS,
 )
-from .core.llama_client import LlamaError
+from .core.llama_client import LlamaError, LlamaLoadingError
 from .runtime import Runtime, get_runtime
 
 
@@ -155,6 +155,10 @@ class WarmindAgent(conversation.ConversationEntity):
                     temperature=options.get(CONF_TEMPERATURE, DEFAULT_TEMPERATURE),
                     max_tokens=int(options.get(CONF_MAX_TOKENS, DEFAULT_MAX_TOKENS)),
                 )
+            except LlamaLoadingError as err:
+                raise HomeAssistantError(
+                    "The language model is still loading. Try again in a minute."
+                ) from err
             except LlamaError as err:
                 raise HomeAssistantError(f"The language model is unavailable: {err}") from err
 
