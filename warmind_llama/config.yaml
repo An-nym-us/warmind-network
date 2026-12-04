@@ -1,5 +1,5 @@
 name: Warmind llama-server
-version: "0.1.1"
+version: "0.1.2"
 slug: warmind_llama
 description: Runs the language model for Warmind Network, spread over your GPU machines.
 url: https://github.com/An-nym-us/warmind-network
@@ -39,3 +39,5 @@ schema:
   model: 'match(^[A-Za-z0-9._-]*$)'
   context_size: "int(2048,262144)"
   api_key: "password?"
+  # Memory (MiB) on this machine for remembering earlier conversations. 0 = none.
+  cache_ram_mb: "int(0,65536)?"

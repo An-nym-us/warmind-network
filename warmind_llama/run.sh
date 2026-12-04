@@ -47,6 +47,16 @@ ARGS=(
     --port 8080
     --no-ui                     # API only, no web page
 )
+# llama-server likes to keep copies of earlier conversations in this machine's
+# memory (up to 8 GB by default). A small Home Assistant box does not have
+# that to spare and Linux kills the server ("Killed" in the log). So it is
+# off unless you give it a budget in the 'cache_ram_mb' option.
+CACHE_MB="$(bashio::config 'cache_ram_mb' '0')"
+case "${CACHE_MB}" in ''|null|*[!0-9]*) CACHE_MB=0 ;; esac
+ARGS+=(--cache-ram "${CACHE_MB}")
+if [ "${CACHE_MB}" -eq 0 ]; then
+    ARGS+=(--ctx-checkpoints 0)
+fi
 # The key goes in through the environment, not the command line, so it does
 # not show up in process listings or logs.
 if bashio::config.has_value 'api_key'; then
