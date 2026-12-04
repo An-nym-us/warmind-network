@@ -167,6 +167,10 @@
           case "warmind/server/status":
             tick();
             return structuredClone(server);
+          case "warmind/server/stop":
+            server.app.state = "stopped";
+            server.server = { reachable: false, loading: false, models: [] };
+            return { stopped: true };
           case "warmind/server/check_updates":
             return structuredClone(server);
           case "warmind/server/update":

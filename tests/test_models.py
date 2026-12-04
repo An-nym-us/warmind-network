@@ -323,6 +323,10 @@ class FakeSupervisor:
     async def restart_addon(self, slug):
         self.calls.append(("restart", slug))
 
+    async def stop_addon(self, slug):
+        self.calls.append(("stop", slug))
+        self.state = "stopped"
+
 
 APP = "a1b2c3d4_warmind_llama"
 
@@ -429,6 +433,27 @@ async def test_status_tells_loading_from_not_answering(manager):
         assert (await models.status())["server"] == {
             "reachable": False, "loading": False, "models": []
         }
+
+
+async def test_stop_unloads_the_model_so_it_can_be_deleted(manager, tmp_path):
+    models, supervisor, *_ = manager
+    folder = tmp_path / "models"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "old.gguf").write_bytes(b"x")
+    supervisor.options["model"] = "old.gguf"
+    supervisor.state = "started"
+
+    with pytest.raises(HubError, match="in use"):
+        await models.delete("old.gguf")
+    assert await models.stop() == {"stopped": True}
+    assert supervisor.calls[-1] == ("stop", APP)
+    await models.delete("old.gguf")
+    assert not (folder / "old.gguf").exists()
+
+    # Stopping a server that is already stopped is not an error, and does nothing.
+    before = list(supervisor.calls)
+    await models.stop()
+    assert supervisor.calls == before
 
 
 async def test_app_update_from_the_panel(hass, manager):

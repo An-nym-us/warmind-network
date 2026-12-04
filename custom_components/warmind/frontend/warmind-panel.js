@@ -555,6 +555,7 @@ class WarmindPanel extends HTMLElement {
           h("span", { class: "num" }, gigabytes(f.size)),
           h("button", {
             class: "small", disabled: ms.busy || inUse,
+            title: inUse ? "This model is loaded. Press Stop server, or switch to another model, before deleting it." : "",
             onclick: (e) => {
               e.preventDefault();
               if (confirm(`Delete ${f.name}? This cannot be undone.`)) {
@@ -596,6 +597,15 @@ class WarmindPanel extends HTMLElement {
           });
         },
       }, st.app && st.app.state === "started" ? "Save and restart" : "Save and start"),
+      st.app && st.app.state === "started" && h("button", {
+        disabled: ms.busy,
+        title: "Unloads the model and frees the memory on the GPU machines",
+        onclick: () => {
+          if (confirm("Stop the model server? The assistant will not answer until you start it again.")) {
+            this._serverCall({ type: "warmind/server/stop" });
+          }
+        },
+      }, "Stop server"),
       !st.app && h("span", { class: "note" }, st.supervised
         ? "Install the Warmind llama-server app to control it from here."
         : `Not on Home Assistant OS: start llama-server yourself. Models are saved in ${st.models_dir}.`)));

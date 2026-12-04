@@ -247,6 +247,15 @@ class ModelManager:
             await client.addons.start_addon(app["slug"])
         return {"applied": True, "rpc_servers": servers, "model": model}
 
+    async def stop(self) -> dict:
+        """Stop the app. That unloads the model and frees the GPU machines' memory."""
+        app = await self._require_app()
+        if self.updating:
+            raise HubError("The app is being updated. Wait for that to finish.")
+        if app["state"] == "started":
+            await self._supervisor().addons.stop_addon(app["slug"])
+        return {"stopped": True}
+
     # ---- updating the app ----------------------------------------------------------
 
     async def _require_app(self) -> dict:

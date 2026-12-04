@@ -207,6 +207,7 @@ MODEL_COMMANDS = [
         },
         lambda m, msg: m.apply(msg["rpc_servers"], msg["model"]),
     ),
+    _model_command({vol.Required("type"): "warmind/server/stop"}, lambda m, msg: m.stop()),
     _model_command(
         {vol.Required("type"): "warmind/server/check_updates"},
         lambda m, msg: m.check_updates(),
