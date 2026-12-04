@@ -283,6 +283,11 @@ class FakeSupervisor:
         self.state = "stopped"
         self.calls = []
         self.addons = self
+        self.store = self
+        self.version = "0.1.1"
+        self.latest = "0.1.1"
+        self.update_gate = None  # set to an asyncio.Event to hold an update open
+        self.update_fails = False
 
     async def list(self):
         return [
@@ -291,7 +296,22 @@ class FakeSupervisor:
         ]
 
     async def addon_info(self, slug):
-        return SimpleNamespace(state=self.state, options=self.options)
+        return SimpleNamespace(
+            state=self.state, options=self.options, version=self.version,
+            version_latest=self.latest, update_available=self.version != self.latest,
+        )
+
+    async def reload(self):
+        self.calls.append(("reload",))
+        self.latest = "0.1.2"
+
+    async def update_addon(self, slug, options):
+        self.calls.append(("update", slug, options.backup))
+        if self.update_gate is not None:
+            await self.update_gate.wait()
+        if self.update_fails:
+            raise RuntimeError("build failed")
+        self.version = self.latest
 
     async def set_addon_options(self, slug, options):
         self.calls.append(("options", slug))
@@ -367,7 +387,11 @@ async def test_search_download_and_switch_model_from_the_panel(hass, manager, ha
 
     status = (await call(type="warmind/server/status"))["result"]
     assert status["files"] == [{"name": NAME, "size": len(MODEL_BYTES), "partial": False}]
-    assert status["app"] == {"slug": APP, "state": "stopped", "rpc_servers": [], "model": ""}
+    assert status["app"] == {
+        "slug": APP, "state": "stopped", "rpc_servers": [], "model": "",
+        "version": "0.1.1", "latest": "0.1.1", "update_available": False,
+        "updating": False, "update_error": "",
+    }
     assert status["server"] == {"reachable": True, "loading": False, "models": ["tiny"]}
 
     applied = await call(
@@ -405,6 +429,39 @@ async def test_status_tells_loading_from_not_answering(manager):
         assert (await models.status())["server"] == {
             "reachable": False, "loading": False, "models": []
         }
+
+
+async def test_app_update_from_the_panel(hass, manager):
+    import asyncio
+
+    models, supervisor, *_ = manager
+    # Nothing to do while it is up to date.
+    with pytest.raises(HubError, match="already up to date"):
+        await models.update_app()
+
+    status = await models.check_updates()
+    assert supervisor.calls[-1] == ("reload",)
+    assert status["app"]["update_available"] and status["app"]["latest"] == "0.1.2"
+
+    # The update runs in the background; status reports it meanwhile.
+    supervisor.update_gate = asyncio.Event()
+    assert await models.update_app() == {"updating": True}
+    await asyncio.sleep(0)
+    assert (await models.status())["app"]["updating"]
+    with pytest.raises(HubError, match="already being updated"):
+        await models.update_app()
+    supervisor.update_gate.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert supervisor.calls[-1] == ("update", APP, False)
+    app = (await models.status())["app"]
+    assert app["version"] == "0.1.2" and not app["updating"] and not app["update_available"]
+
+    # A failed update is reported, not swallowed.
+    supervisor.latest, supervisor.update_fails, supervisor.update_gate = "0.1.3", True, None
+    await models.update_app()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    app = (await models.status())["app"]
+    assert app["version"] == "0.1.2" and "failed" in app["update_error"]
 
 
 async def test_apply_refuses_bad_input(manager):

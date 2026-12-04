@@ -6,7 +6,8 @@
   then open:                      http://localhost:8765/dev/panel-preview.html
 
   It feeds the panel made-up data through a fake `hass` object.
-  Add ?dark to the address to see the dark theme, ?empty for a fresh install.
+  Add ?dark to the address to see the dark theme, ?empty for a fresh install,
+  ?update for an app update waiting, ?loading or ?failed for those states.
 -->
 <html lang="en">
 <head>
@@ -98,11 +99,14 @@
 
     // ---- a pretend model server, so the "Model server" section can be tried ----
     const GB = 1024 ** 3;
+    const appVersion = { version: "0.1.1", latest: params.has("update") ? "0.1.2" : "0.1.1",
+      update_available: params.has("update"), updating: false, update_error: "" };
+    let updateDone = 0;
     const server = {
       supervised: true,
       app: params.has("empty")
-        ? { slug: "a1b2c3d4_warmind_llama", state: "stopped", rpc_servers: [], model: "" }
-        : { slug: "a1b2c3d4_warmind_llama", state: "started", rpc_servers: ["192.168.1.21", "192.168.1.22"], model: "Qwen3-14B-Instruct-Q5_K_M.gguf" },
+        ? { slug: "a1b2c3d4_warmind_llama", ...appVersion, state: "stopped", rpc_servers: [], model: "" }
+        : { slug: "a1b2c3d4_warmind_llama", ...appVersion, state: "started", rpc_servers: ["192.168.1.21", "192.168.1.22"], model: "Qwen3-14B-Instruct-Q5_K_M.gguf" },
       server: params.has("empty") ? { reachable: false, models: [] } : { reachable: true, models: ["Qwen3-14B-Instruct-Q5_K_M.gguf"] },
       models_dir: "/share/warmind/models",
       files: params.has("empty") ? [] : [
@@ -112,6 +116,12 @@
       free: 212 * GB,
       downloads: [],
       downloads_allowed: true,
+    };
+    const tick = () => {
+      if (server.app.updating && Date.now() > updateDone) {
+        Object.assign(appVersion, { version: appVersion.latest, update_available: false, updating: false });
+        Object.assign(server.app, appVersion);
+      }
     };
     const fail = (message) => { throw { code: "warmind_error", message }; };
     const fakeFiles = (repo) => {
@@ -155,10 +165,18 @@
           case "warmind/overview":
             return structuredClone(data);
           case "warmind/server/status":
+            tick();
             return structuredClone(server);
+          case "warmind/server/check_updates":
+            return structuredClone(server);
+          case "warmind/server/update":
+            appVersion.updating = true;
+            Object.assign(server.app, appVersion);
+            updateDone = Date.now() + 6000;
+            return { updating: true };
           case "warmind/server/apply":
             if (!msg.rpc_servers.length) fail("Add the address of at least one GPU machine.");
-            server.app = { slug: "a1b2c3d4_warmind_llama", state: "started", rpc_servers: msg.rpc_servers, model: msg.model };
+            server.app = { slug: "a1b2c3d4_warmind_llama", ...appVersion, state: "started", rpc_servers: msg.rpc_servers, model: msg.model };
             server.server = { reachable: true, loading: false, models: msg.model ? [msg.model] : [] };
             return { applied: true };
           case "warmind/models/search":

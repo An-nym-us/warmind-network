@@ -464,8 +464,33 @@ class WarmindPanel extends HTMLElement {
         running ? `Answering: ${st.server.models.join(", ") || "model loaded"}`
           : loading ? "Loading model…" : "Not answering"),
       st.supervised && h("span", { class: "pill" },
-        st.app ? `App is ${st.app.state}` : "App not installed"),
+        st.app ? `App ${st.app.version || ""} is ${st.app.state}`.replace("  ", " ") : "App not installed"),
       h("span", { class: "pill" }, `${gigabytes(st.free)} free on disk`)));
+    // --- app version and update ---
+    if (st.app) {
+      const app = st.app;
+      if (app.updating) {
+        section.append(h("div", { class: "row" },
+          h("span", { class: "pill warn" }, `Updating app to ${app.latest}…`),
+          h("span", { class: "note" }, "The server is rebuilt for this machine. That takes several minutes; you can leave this page.")));
+      } else {
+        section.append(h("div", { class: "row" },
+          app.update_available && h("button", {
+            class: "approve", disabled: ms.busy,
+            onclick: () => this._serverCall({ type: "warmind/server/update" }),
+          }, `Update app to ${app.latest}`),
+          h("button", {
+            class: "small", disabled: ms.busy,
+            onclick: async () => {
+              const result = await this._serverCall({ type: "warmind/server/check_updates" });
+              ms.checked = Boolean(result);
+              this._renderServer();
+            },
+          }, "Check for app updates"),
+          ms.checked && !app.update_available && h("span", { class: "note" }, "The app is up to date.")));
+      }
+      if (app.update_error) section.append(h("div", { class: "error", role: "alert" }, app.update_error));
+    }
     if (loading) {
       section.append(h("div", { class: "note" },
         "The model is being loaded onto the GPU machines. A large model can take several minutes the first time. The log below shows progress."));

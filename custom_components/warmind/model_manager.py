@@ -65,6 +65,8 @@ class ModelManager:
         self.hub = HubClient(async_get_clientsession(hass))
         self._downloads: dict[str, dict[str, Any]] = {}
         self._tasks: dict[str, asyncio.Task] = {}
+        self._update_task: asyncio.Task | None = None
+        self._update_error = ""
 
     # ---- where models live ---------------------------------------------------
 
@@ -173,6 +175,9 @@ class ModelManager:
         self._downloads.pop(name, None)
 
     async def async_unload(self) -> None:
+        if self._update_task is not None:
+            # This only stops waiting for it; the Supervisor finishes the update.
+            self._update_task.cancel()
         for task in list(self._tasks.values()):
             task.cancel()
         if self._tasks:
@@ -198,6 +203,9 @@ class ModelManager:
                         "slug": addon.slug,
                         "state": str(getattr(info.state, "value", info.state)),
                         "options": dict(info.options or {}),
+                        "version": str(getattr(info, "version", "") or ""),
+                        "latest": str(getattr(info, "version_latest", "") or ""),
+                        "update_available": bool(getattr(info, "update_available", False)),
                     }
         except Exception:  # noqa: BLE001 - the Supervisor being away must not break the panel
             _LOGGER.debug("Could not read app info from the Supervisor", exc_info=True)
@@ -239,6 +247,63 @@ class ModelManager:
             await client.addons.start_addon(app["slug"])
         return {"applied": True, "rpc_servers": servers, "model": model}
 
+    # ---- updating the app ----------------------------------------------------------
+
+    async def _require_app(self) -> dict:
+        app = await self._find_app()
+        if app is None:
+            raise HubError("The Warmind llama-server app is not installed.")
+        return app
+
+    @property
+    def updating(self) -> bool:
+        return self._update_task is not None and not self._update_task.done()
+
+    async def check_updates(self) -> dict:
+        """Ask the Supervisor to look for new app versions, then report."""
+        await self._require_app()
+        try:
+            await self._supervisor().store.reload()
+        except Exception as err:  # noqa: BLE001 - whatever went wrong, say it plainly
+            _LOGGER.warning("Could not check for app updates: %s", err)
+            raise HubError(
+                "Could not check for updates. Home Assistant needs internet access for this."
+            ) from err
+        return await self.status()
+
+    async def update_app(self) -> dict:
+        """Update the app to its newest version.
+
+        The Supervisor rebuilds the app, which takes minutes, so this starts
+        the update and returns. ``status()`` says when it is done.
+        """
+        app = await self._require_app()
+        if self.updating:
+            raise HubError("The app is already being updated.")
+        if not app["update_available"]:
+            raise HubError("The app is already up to date.")
+        from aiohasupervisor.models import StoreAddonUpdate
+
+        client = self._supervisor()
+        self._update_error = ""
+
+        async def run() -> None:
+            try:
+                await client.store.update_addon(app["slug"], StoreAddonUpdate(backup=False))
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.error("Updating the Warmind llama-server app failed: %s", err)
+                self._update_error = (
+                    "The app update failed. Try again from Settings → Apps → "
+                    "Warmind llama-server; the Supervisor log says why."
+                )
+
+        self._update_task = self.hass.async_create_background_task(
+            run(), "warmind app update"
+        )
+        return {"updating": True}
+
     # ---- everything the panel shows ------------------------------------------------
 
     async def status(self) -> dict:
@@ -260,6 +325,11 @@ class ModelManager:
                     "state": app["state"],
                     "rpc_servers": list(app["options"].get("rpc_servers") or []),
                     "model": app["options"].get("model") or "",
+                    "version": app["version"],
+                    "latest": app["latest"],
+                    "update_available": app["update_available"],
+                    "updating": self.updating,
+                    "update_error": self._update_error,
                 }
                 if app
                 else None
