@@ -43,3 +43,7 @@ When you update llama.cpp on the GPU machines, change `LLAMA_CPP_REF` in
 Apps need Home Assistant OS or Supervised. With Home Assistant Container,
 run `llama-server` yourself (see `docs/LLAMA_SETUP.md` in the repository) and
 type its address when you add the integration.
+
+## "Illegal instruction" in the log
+
+The server was built for CPU features this machine does not have (version 0.1.0 assumed AVX2). Update the app to 0.1.1 or later, or use **Rebuild** on the app page. The rebuild compiles llama.cpp for this machine's own CPU.

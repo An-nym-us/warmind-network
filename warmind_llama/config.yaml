@@ -1,5 +1,5 @@
 name: Warmind llama-server
-version: "0.1.0"
+version: "0.1.1"
 slug: warmind_llama
 description: Runs the language model for Warmind Network, spread over your GPU machines.
 url: https://github.com/An-nym-us/warmind-network

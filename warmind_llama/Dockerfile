@@ -3,7 +3,10 @@ ARG BUILD_FROM
 # ---- stage 1: compile llama-server (CPU build with the RPC backend) ----------
 # The flags below were checked against llama.cpp b12030:
 #   GGML_RPC=ON              talk to ggml-rpc-server on the GPU machines
-#   GGML_NATIVE=OFF          do not tune for the build machine's exact CPU
+#   GGML_NATIVE=ON           use only the instructions this machine's CPU has.
+#                            Home Assistant builds this image on the machine that
+#                            runs it. With OFF, llama.cpp assumes AVX2 and crashes
+#                            with "Illegal instruction" on CPUs that lack it.
 #   LLAMA_OPENSSL=OFF        the server needs no HTTPS client
 #   LLAMA_*UI=OFF            no web page, and no download of one during the build
 FROM debian:bookworm-slim AS build
@@ -20,7 +23,7 @@ RUN cmake -S /src -B /src/build \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=OFF \
         -DGGML_RPC=ON \
-        -DGGML_NATIVE=OFF \
+        -DGGML_NATIVE=ON \
         -DLLAMA_OPENSSL=OFF \
         -DLLAMA_BUILD_UI=OFF \
         -DLLAMA_USE_PREBUILT_UI=OFF \
